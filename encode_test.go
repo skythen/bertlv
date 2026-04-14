@@ -903,6 +903,45 @@ func BenchmarkMarshalComplex(b *testing.B) {
 	}
 }
 
+// Regression test: []NamedByteSlice should emit one primitive TLV per element,
+// not a constructed wrapper. Previously `shouldBeConstructed` inspected the
+// slice type rather than the element type, which flipped the constructed bit 
+// whenever the Go type was a slice-of-named-byteslice.
+func TestSliceOfNamedByteSlice(t *testing.T) {
+	type AID []byte
+
+	type container struct {
+		AIDs []AID `bertlv:"0x4F"`
+	}
+
+	input := container{
+		AIDs: []AID{
+			{0xA0, 0x00, 0x00, 0x00, 0x03},
+			{0xA0, 0x00, 0x00, 0x00, 0x04},
+		},
+	}
+
+	encoded, err := Marshal(input)
+	if err != nil {
+		t.Fatalf("Marshal failed: %v", err)
+	}
+
+	got := hex.EncodeToString(encoded)
+	want := "4f05a0000000034f05a000000004"
+	if got != want {
+		t.Errorf("Marshal() = %s, want %s", got, want)
+	}
+
+	var decoded container
+	if err := Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("Unmarshal failed: %v", err)
+	}
+
+	if !reflect.DeepEqual(input, decoded) {
+		t.Errorf("roundtrip mismatch:\n got: %+v\nwant: %+v", decoded, input)
+	}
+}
+
 func BenchmarkMarshalWithOmitEmpty(b *testing.B) {
 	type data struct {
 		Field1 string `bertlv:"1,universal,omitempty"`

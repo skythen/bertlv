@@ -153,10 +153,12 @@ func (e *Encoder) encodeStructField(structValue reflect.Value, field structField
 	return nil
 }
 
-// encodeSliceField encodes a slice field as repeated TLVs (one per element)
+// encodeSliceField encodes a slice field as repeated TLVs (one per element).
+// The constructed bit is derived from the element type, since each emitted TLV
+// carries a single element's value — not the slice as a whole.
 func (e *Encoder) encodeSliceField(v reflect.Value, field structField) error {
 	tagInfo := field.tagInfo
-	if shouldBeConstructed(v.Type()) {
+	if shouldBeConstructed(v.Type().Elem()) {
 		tagInfo.Constructed = true
 	}
 
@@ -326,12 +328,18 @@ func shouldBeConstructed(t reflect.Type) bool {
 	case reflect.Struct:
 		return true
 	case reflect.Slice:
-		return t.Elem().Kind() != reflect.Uint8 // []byte is primitive
+		return !isByteSlice(t)
 	case reflect.Interface:
 		return true
 	default:
 		return false
 	}
+}
+
+// isByteSlice reports whether t is a slice of bytes (named or not),
+// e.g. []byte or `type AID []byte`.
+func isByteSlice(t reflect.Type) bool {
+	return t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8
 }
 
 // isZeroValue checks if a value is the zero value for its type
